@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>300L Study System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Sticky Top Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-title">300L Sprint</span>
+        <span class="countdown-chip" id="topCountdown">24d to <strong>ELE 301</strong></span>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn" id="openSettingsBtn" type="button" title="Settings &amp; Backup" aria-label="Settings and Backup">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09c-.658.003-1.25.396-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="tab-switcher" id="tabSwitcher" data-active="0" role="tablist" aria-label="Workspace Tabs">
+        <div class="tab-indicator"></div>
+        <button class="tab-btn active" data-tab="0" type="button" role="tab" aria-selected="true">Academic</button>
+        <button class="tab-btn" data-tab="1" type="button" role="tab" aria-selected="false">Daily Routine</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Swipeable Two-Tab Viewport -->
+  <div class="swipe-viewport" id="swipeViewport">
+    <div class="swipe-track" id="swipeTrack">
+      <!-- ==================== TAB 1: ACADEMIC ==================== -->
+      <section class="tab-panel" id="panelAcademic" aria-label="Academic">
+        <div class="container">
+          <!-- 1. 24-Day Sprint Calendar Grid -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">24-Day Sprint Calendar</h2>
+                <p class="card-sub">Mon, Dec 21, 2026 – Wed, Jan 13, 2027 · 2 courses daily</p>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="jumpActiveBtn" type="button">Today / Active</button>
+                <button class="btn btn-sm btn-ghost" id="toggleExpandCalBtn" type="button">Expand all 24 days</button>
+              </div>
+            </div>
+
+            <div class="calendar-viewport" id="calendarViewport">
+              <div class="calendar-grid" id="calendarGrid"></div>
+            </div>
+          </div>
+
+          <!-- 2. Selected Day's Focus Pair -->
+          <div class="two-col" id="focusPairGrid"></div>
+
+          <!-- 3. Pomodoro Focus Timer (Strict 2-Course Dropdown) -->
+          <div class="card" id="timerCard">
+            <div class="timer-layout">
+              <div class="ring-wrap">
+                <svg class="ring-svg" viewBox="0 0 180 180">
+                  <circle class="ring-bg" cx="90" cy="90" r="80"></circle>
+                  <circle class="ring-progress" id="ringProgress" cx="90" cy="90" r="80"></circle>
+                </svg>
+                <div class="ring-center">
+                  <div class="timer-phase" id="timerPhaseLabel">FOCUS</div>
+                  <div class="timer-clock" id="timerClock">50:00</div>
+                  <div class="timer-bound" id="timerBoundLabel">ELE 301</div>
+                </div>
+              </div>
+
+              <div class="timer-col">
+                <div class="timer-row">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <label for="timerCourseSelect" style="font-size:12px;color:var(--muted);">Course</label>
+                    <select class="select mono" id="timerCourseSelect" style="width:auto;min-width:130px;"></select>
+                  </div>
+                  <span class="mono" style="font-size:11.5px;color:var(--muted);" id="sessionSummaryLine">Today: 0 sessions · 0 min</span>
+                </div>
+
+                <div class="preset-row" id="presetRow">
+                  <button class="preset-chip" data-preset="classic" type="button">25 / 5 Classic</button>
+                  <button class="preset-chip active" data-preset="deep" type="button">50 / 10 Deep</button>
+                  <button class="preset-chip" data-preset="wrap" type="button">15m Wrap-up</button>
+                  <button class="preset-chip" data-preset="custom" type="button">Custom</button>
+                </div>
+
+                <div class="custom-row" id="customTimerRow">
+                  <span>Focus</span>
+                  <input class="input" id="customWorkInput" type="number" min="1" max="180" value="40" />
+                  <span>m · Break</span>
+                  <input class="input" id="customBreakInput" type="number" min="0" max="60" value="10" />
+                  <span>m</span>
+                  <button class="btn btn-sm" id="applyCustomBtn" type="button">Set</button>
+                </div>
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <button class="btn btn-primary" id="startPauseBtn" type="button">Start</button>
+                  <button class="btn" id="resetTimerBtn" type="button">Reset</button>
+                  <button class="btn" id="skipPhaseBtn" type="button">Skip Phase</button>
+                  <button class="btn btn-ghost btn-sm" id="testAlarmBtn" type="button">Test Alarm</button>
+                </div>
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <button class="btn btn-sm btn-ghost" id="notifToggleBtn" type="button">Notifications: Off</button>
+                  <button class="btn btn-sm btn-ghost" id="wakeLockBtn" type="button">Wake Lock: Off</button>
+                </div>
+
+                <p class="timer-note">For guaranteed wake-up or locked-phone alarms, pair with your phone's native clock on DND.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. End-of-Day Conclusion (Past Questions + Feynman Prompt) -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">End-of-Day Conclusion</h2>
+                <p class="card-sub" id="conclusionSub">Past Questions + Feynman Teach-Back for Day 1</p>
+              </div>
+              <label class="check-label">
+                <input type="checkbox" id="dayCompleteInput" style="display:none;" />
+                <span class="check-box" id="dayCompleteBox">✓</span>
+                <span>Mark Day Complete</span>
+              </label>
+            </div>
+
+            <div class="feyn-inputs">
+              <div>
+                <label class="field-label" id="struggleLabelA" for="struggleInputA">ELE 301 — Topic/question struggled with (optional)</label>
+                <input class="input" id="struggleInputA" type="text" placeholder="e.g. cut-set matrix signs" />
+              </div>
+              <div>
+                <label class="field-label" id="struggleLabelB" for="struggleInputB">ELE 307 — Topic/question struggled with (optional)</label>
+                <input class="input" id="struggleInputB" type="text" placeholder="e.g. small-signal r_e gain derivation" />
+              </div>
+            </div>
+
+            <button class="btn btn-primary" id="copyFeynmanBtn" type="button">Copy Feynman + Past Question Prompt</button>
+          </div>
+
+          <!-- 5. Compact Exam Timetable (Version 3.0 — Collapsible) -->
+          <div class="card">
+            <button class="accordion-head" id="ttToggleBtn" type="button">
+              <div>
+                <h2 class="card-title">Exam Timetable (Version 3.0)</h2>
+                <p class="card-sub" id="ttSummaryLine">Next: ELE 301 · Wed, 13th Jan 2027 · 2:00 PM · JAO 1</p>
+              </div>
+              <span class="mono" style="font-size:16px;color:var(--muted);" id="ttChevron">+</span>
+            </button>
+
+            <div class="accordion-body" id="ttBody">
+              <div class="tt-wrap">
+                <table class="tt">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Time</th>
+                      <th>Course</th>
+                      <th>Course Title</th>
+                      <th>Venue</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="mono">Wed, 13th Jan 2027</td>
+                      <td class="mono">2:00 PM – 5:00 PM</td>
+                      <td><span class="course-pill ele">ELE 301</span></td>
+                      <td>Network Topology</td>
+                      <td>JAO 1</td>
+                    </tr>
+                    <tr class="tt-break">
+                      <td colspan="5">14TH – 19TH JAN 2027: EXAMINATION BREAK (6 DAYS)</td>
+                    </tr>
+                    <tr>
+                      <td class="mono">Wed, 20th Jan 2027</td>
+                      <td class="mono">2:00 PM – 5:00 PM</td>
+                      <td><span class="course-pill mce">MCE 341</span></td>
+                      <td>Engineering Mathematics</td>
+                      <td>1000 CAP LT</td>
+                    </tr>
+                    <tr>
+                      <td class="mono">Fri, 22nd Jan 2027</td>
+                      <td class="mono">3:00 PM – 6:00 PM</td>
+                      <td><span class="course-pill mce">MCE 321</span></td>
+                      <td>Mechanics and Machines</td>
+                      <td>JAO 3</td>
+                    </tr>
+                    <tr>
+                      <td class="mono">Mon, 25th Jan 2027</td>
+                      <td class="mono">2:00 PM – 5:00 PM</td>
+                      <td><span class="course-pill ele">ELE 303</span></td>
+                      <td>Electric Field</td>
+                      <td>JAO 2</td>
+                    </tr>
+                    <tr>
+                      <td class="mono">Tue, 26th Jan 2027</td>
+                      <td class="mono">9:00 AM – 12:00 Noon</td>
+                      <td><span class="course-pill ele">ELE 307</span></td>
+                      <td>Transistors</td>
+                      <td>ENGR AUD / AUD I</td>
+                    </tr>
+                    <tr>
+                      <td class="mono">Thu, 28th Jan 2027</td>
+                      <td class="mono">2:00 PM – 5:00 PM</td>
+                      <td><span class="course-pill mce">MCE 325</span></td>
+                      <td>Applied Thermodynamics</td>
+                      <td>JAO 2</td>
+                    </tr>
+                    <tr>
+                      <td class="mono">Tue, 2nd Feb 2027</td>
+                      <td class="mono">9:00 AM – 12:00 Noon</td>
+                      <td><span class="course-pill ele">ELE 305</span></td>
+                      <td>Electromechanical Devices &amp; Machines</td>
+                      <td>TETFUND PHS / BIO LAB</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: DAILY ROUTINE ==================== -->
+      <section class="tab-panel" id="panelRoutine" aria-label="Daily Routine">
+        <div class="container">
+          <!-- 1. Sleep & Wake Anchor Bar + 24h Timeline -->
+          <div class="card">
+            <div class="card-header" style="margin-bottom:10px;">
+              <div>
+                <h2 class="card-title">Sleep &amp; Wake Anchor</h2>
+                <p class="card-sub">Predictable daily rhythm anchored from wake time</p>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <span class="mono" style="font-size:12px;color:var(--text);" id="sleepCalcLabel">6h 00m sleep · 18h 00m awake</span>
+                <span class="badge-warn" id="sleepWarnBadge" style="display:none;">Under 6h sleep</span>
+              </div>
+            </div>
+
+            <div class="anchor-grid">
+              <label class="anchor-field">
+                Wake Time
+                <input class="input" id="wakeTimeInput" type="time" value="06:00" />
+              </label>
+              <label class="anchor-field">
+                Sleep Time
+                <input class="input" id="sleepTimeInput" type="time" value="00:00" />
+              </label>
+            </div>
+
+            <div class="daybar-wrap">
+              <div class="daybar" id="daybar"></div>
+              <div class="daybar-needle" id="daybarNeedle" style="left:0%;"></div>
+              <div class="daybar-labels" id="daybarLabels"></div>
+            </div>
+
+            <div class="daybar-legend">
+              <span class="legend-item"><span class="swatch" style="background:var(--ele);"></span>Study</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--feyn);"></span>Feynman</span>
+              <span class="legend-item"><span class="swatch" style="background:#3f4552;"></span>Routine / Meals / Rest</span>
+              <span class="legend-item"><span class="swatch" style="background:#181c24;border:1px solid var(--border-strong);"></span>Sleep</span>
+            </div>
+          </div>
+
+          <!-- 2. Live "Right Now" Active Block -->
+          <div class="rn-card">
+            <div>
+              <div class="rn-kicker" id="rnKicker">RIGHT NOW</div>
+              <div class="rn-title" id="rnTitle">Loading…</div>
+              <div class="rn-meta" id="rnMeta">—</div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="rnOpenTimerBtn" type="button" style="display:none;">Open Study Timer</button>
+          </div>
+
+          <!-- 3. Fully Editable Daily Schedule -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Daily Schedule</h2>
+                <p class="card-sub" id="routineDaySub">Synced with Day 1</p>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" id="addBlockBtn" type="button">+ Add Block</button>
+                <button class="btn btn-sm btn-ghost" id="resetRoutineBtn" type="button">Reset Defaults</button>
+              </div>
+            </div>
+
+            <div class="summary-strip">
+              <span id="routineTotalsText">Study: 9.5h · Feynman: 1.5h · Sleep: 6.0h</span>
+              <span class="badge-warn" id="overlapWarnBadge" style="display:none;">Overlap detected</span>
+            </div>
+
+            <div class="routine-list" id="routineList"></div>
+          </div>
+
+          <!-- 4. 24-Day Routine Consistency Strip -->
+          <div class="card">
+            <div class="card-header" style="margin-bottom:10px;">
+              <div>
+                <h2 class="card-title">24-Day Routine Consistency</h2>
+                <p class="card-sub">Click any square to jump to that date across both tabs</p>
+              </div>
+            </div>
+            <div class="consistency-strip" id="consistencyStrip"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Settings / Backup Modal -->
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 class="modal-title" id="settingsTitle">Settings &amp; Data</h3>
+        <button class="icon-btn" id="closeSettingsBtn" type="button" aria-label="Close">×</button>
+      </div>
+      <p style="margin:0;font-size:12.5px;color:var(--muted);">All progress is saved offline in your browser (<span class="mono">study300l_v2</span>). Export a backup to transfer between laptop and phone.</p>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn" id="exportBtn" type="button">Export Backup (.json)</button>
+        <label class="btn" for="importInput" style="cursor:pointer;">
+          Import Backup (.json)
+          <input id="importInput" type="file" accept=".json,application/json" style="display:none;" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Block Editor Modal -->
+  <div class="modal-backdrop" id="blockModal" role="dialog" aria-modal="true" aria-labelledby="blockModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 class="modal-title" id="blockModalTitle">Edit Block</h3>
+        <button class="icon-btn" id="closeBlockModalBtn" type="button" aria-label="Close">×</button>
+      </div>
+
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label" for="blkStartInput">Start Time</label>
+          <input class="input mono" id="blkStartInput" type="time" />
+        </div>
+        <div>
+          <label class="field-label" for="blkEndInput">End Time</label>
+          <input class="input mono" id="blkEndInput" type="time" />
+        </div>
+      </div>
+
+      <div>
+        <label class="field-label" for="blkTitleInput">Title</label>
+        <input class="input" id="blkTitleInput" type="text" placeholder="e.g. Block 1: Past Questions" />
+      </div>
+
+      <div class="form-grid-2">
+        <div>
+          <label class="field-label" for="blkCatSelect">Category</label>
+          <select class="select" id="blkCatSelect">
+            <option value="Study">Study</option>
+            <option value="Feynman">Feynman</option>
+            <option value="Routine">Routine</option>
+            <option value="Rest">Rest</option>
+            <option value="Break">Break</option>
+            <option value="Sleep">Sleep</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="blkCourseSelect">Linked Course</label>
+          <select class="select" id="blkCourseSelect">
+            <option value="none">None</option>
+            <option value="c1">Day's Course 1</option>
+            <option value="c2">Day's Course 2</option>
+            <option value="both">Both Courses</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="field-label" for="blkNoteInput">Note / Description (optional)</label>
+        <input class="input" id="blkNoteInput" type="text" placeholder="Optional details" />
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn btn-danger btn-sm" id="deleteBlockBtn" type="button">Delete Block</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-sm" id="cancelBlockBtn" type="button">Cancel</button>
+          <button class="btn btn-primary btn-sm" id="saveBlockBtn" type="button">Save Changes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-card">
+      <h3 class="modal-title" id="confirmTitle">Reset routine to defaults?</h3>
+      <p style="margin:0;font-size:12.5px;color:var(--muted);">This restores the 13 default schedule blocks and resets Wake/Sleep anchors to 06:00 / 00:00.</p>
+      <div class="modal-foot" style="justify-content:flex-end;">
+        <button class="btn btn-sm" id="confirmCancelBtn" type="button">Cancel</button>
+        <button class="btn btn-primary btn-sm" id="confirmOkBtn" type="button">Reset Defaults</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

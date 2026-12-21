@@ -49,8 +49,17 @@
     try { return Boolean(localStorage.getItem("study300l_v2")); } catch { return false; }
   }
 
+  function getAppBridge() {
+    const bridge = window.studyAppSync;
+    if (!bridge || typeof bridge.getPayload !== "function" || typeof bridge.applyPayload !== "function" ||
+        typeof bridge.save !== "function" || typeof bridge.render !== "function") {
+      throw new Error("Study app sync bridge is unavailable. Reload the page; local progress is still saved on this device.");
+    }
+    return bridge;
+  }
+
   function localPayload() {
-    return window.studyAppSync.getPayload();
+    return getAppBridge().getPayload();
   }
 
   function isEditing() {
@@ -64,7 +73,7 @@
       deferredPayload = payload;
       return;
     }
-    window.studyAppSync.applyPayload(payload);
+    getAppBridge().applyPayload(payload);
   }
 
   function flushDeferred() {

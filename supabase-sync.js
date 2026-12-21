@@ -17,9 +17,17 @@
 
   let client = null;
   let user = null;
+  let activeUserId = null;
+  let sessionVersion = 0;
+  let channel = null;
   let debounceId = null;
+  let pollId = null;
   let syncing = false;
-  let deferredPayload = null;
+  let initialSyncComplete = false;
+  let pendingPush = false;
+  let syncAgainRequested = false;
+  let isApplyingRemote = false;
+  let deferredRemote = null;
 
   function setStatus(label, detail = "") {
     statusEl.textContent = label;
@@ -45,10 +53,6 @@
       SUPABASE_PUBLISHABLE_KEY !== "YOUR_PUBLISHABLE_KEY";
   }
 
-  function hasLocalData() {
-    try { return Boolean(localStorage.getItem("study300l_v2")); } catch { return false; }
-  }
-
   function getAppBridge() {
     const bridge = window.studyAppSync;
     if (!bridge || typeof bridge.getPayload !== "function" || typeof bridge.applyPayload !== "function" ||
@@ -62,113 +66,234 @@
     return getAppBridge().getPayload();
   }
 
+  function localUpdatedAtMs() {
+    return Date.parse(localPayload().updatedAt || "") || 0;
+  }
+
+  function hasLocalData() {
+    try { return Boolean(localStorage.getItem("study300l_v2")); } catch { return false; }
+  }
+
   function isEditing() {
     const focused = document.activeElement;
     return Boolean(document.getElementById("blockModal")?.classList.contains("open")) ||
-      Boolean(focused && focused.matches("input, textarea, select"));
+      Boolean(focused && focused.matches("input, textarea"));
   }
 
-  function applyRemote(payload) {
+  function applyRemote(payload, remoteTime) {
+    if (!payload || typeof payload !== "object") return;
+    if (remoteTime <= localUpdatedAtMs()) return;
     if (isEditing()) {
-      deferredPayload = payload;
+      if (!deferredRemote || remoteTime > deferredRemote.remoteTime) {
+        deferredRemote = { payload, remoteTime };
+      }
+      setStatus("Pending", "A cloud update will apply when editing ends.");
       return;
     }
-    getAppBridge().applyPayload(payload);
-  }
 
-  function flushDeferred() {
-    if (deferredPayload && !isEditing()) {
-      const payload = deferredPayload;
-      deferredPayload = null;
-      applyRemote(payload);
+    isApplyingRemote = true;
+    try {
+      getAppBridge().applyPayload({ ...payload, updatedAt: new Date(remoteTime).toISOString() });
+      localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
+      pendingPush = false;
+      setStatus("Synced", "Updated from cloud.");
+    } finally {
+      isApplyingRemote = false;
     }
   }
 
-  document.addEventListener("focusout", () => setTimeout(flushDeferred, 0));
-  new MutationObserver(flushDeferred).observe(document.getElementById("blockModal"), { attributes: true, attributeFilter: ["class"] });
+  function flushDeferredRemote() {
+    if (!deferredRemote || isEditing()) return;
+    const pending = deferredRemote;
+    deferredRemote = null;
+    applyRemote(pending.payload, pending.remoteTime);
+    if (!isEditing() && pendingPush) schedulePush();
+  }
 
-  async function push(payload = localPayload()) {
-    if (!client || !user) return;
+  document.addEventListener("focusout", () => setTimeout(flushDeferredRemote, 0));
+  new MutationObserver(flushDeferredRemote).observe(document.getElementById("blockModal"), {
+    attributes: true,
+    attributeFilter: ["class"]
+  });
+
+  async function removeRealtimeChannel() {
+    if (!channel || !client) return;
+    const oldChannel = channel;
+    channel = null;
+    try { await client.removeChannel(oldChannel); } catch { /* Polling remains available. */ }
+  }
+
+  async function subscribeRealtime(userId) {
+    await removeRealtimeChannel();
+    if (!client || !userId || user?.id !== userId) return;
+    try {
+      channel = client
+        .channel(`study-state-${userId}`)
+        .on("postgres_changes", {
+          event: "*",
+          schema: "public",
+          table: "study_state",
+          filter: `user_id=eq.${userId}`
+        }, (change) => {
+          const row = change.new;
+          if (!row || !row.updated_at || !row.payload) return;
+          const remoteTime = Date.parse(row.updated_at);
+          if (!Number.isFinite(remoteTime) || remoteTime <= localUpdatedAtMs()) return;
+          try {
+            applyRemote(row.payload, remoteTime);
+            if (!isEditing()) setStatus("Synced", "Updated from another device.");
+          } catch {
+            // Realtime is best effort; focus and visibility pulls remain the fallback.
+          }
+        })
+        .subscribe((state) => {
+          // Socket errors are intentionally quiet; the polling fallback handles recovery.
+          if (state === "CHANNEL_ERROR" || state === "TIMED_OUT" || state === "CLOSED") {
+            // Keep the channel reference for cleanup; polling continues in the background.
+          }
+        });
+    } catch {
+      channel = null;
+    }
+  }
+
+  function startPolling() {
+    clearInterval(pollId);
+    pollId = setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine && user && !syncing) {
+        void syncNow({ quiet: true });
+      }
+    }, 30000);
+  }
+
+  async function pushPayload(payload, userId) {
     const { error } = await client.from("study_state").upsert({
-      user_id: user.id,
+      user_id: userId,
       payload,
       updated_at: payload.updatedAt
     }, { onConflict: "user_id" });
     if (error) throw error;
-    const stamp = new Date().toISOString();
-    localStorage.setItem(LAST_SYNC_KEY, stamp);
-    setStatus("Synced", `Last synced ${new Date(stamp).toLocaleString()}`);
+    if (user?.id !== userId) return;
+    localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
+    pendingPush = localUpdatedAtMs() > (Date.parse(payload.updatedAt || "") || 0);
+    setStatus(pendingPush ? "Pending" : "Synced", pendingPush ? "New local changes are waiting to sync." : `Last synced ${new Date().toLocaleString()}`);
   }
 
-  async function syncNow() {
-    if (!client || !user || syncing) return;
+  async function syncNow({ quiet = false } = {}) {
+    if (!client || !user) return;
+    if (!navigator.onLine) {
+      if (pendingPush) setStatus("Offline", "Local changes are saved and will sync when online.");
+      return;
+    }
+    if (syncing) {
+      syncAgainRequested = true;
+      return;
+    }
+
+    clearTimeout(debounceId);
     syncing = true;
-    setStatus("Syncing", "Checking cloud progress…");
+    const currentUserId = user.id;
+    const currentSessionVersion = sessionVersion;
+    setStatus("Syncing", quiet ? "Checking for updates…" : "Checking cloud progress…");
     showError();
+    let succeeded = false;
     try {
       const { data: remote, error } = await client.from("study_state")
         .select("payload, updated_at")
-        .eq("user_id", user.id)
+        .eq("user_id", currentUserId)
         .maybeSingle();
       if (error) throw error;
+      if (sessionVersion !== currentSessionVersion || user?.id !== currentUserId) return;
 
-      const local = localPayload();
-      const localTime = Date.parse(local.updatedAt || 0) || 0;
-      const remotePayload = remote?.payload;
-      const remoteTime = Date.parse(remotePayload?.updatedAt || remote?.updated_at || 0) || 0;
-
-      if (!remote) {
-        if (hasLocalData()) await push(local);
-        else setStatus("Synced", "No cloud progress exists yet.");
-        return;
-      }
-
-      const hasSyncedBefore = Boolean(localStorage.getItem(LAST_SYNC_KEY));
-      if (!hasSyncedBefore && hasLocalData() && JSON.stringify(local) !== JSON.stringify(remotePayload)) {
-        const useRemote = window.confirm("This device has local study progress and Supabase has different progress. Choose OK to use the cloud copy on this device, or Cancel to keep this device's copy and upload it.");
-        if (useRemote) {
-          applyRemote(remotePayload);
-          localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
-          setStatus("Synced", "Cloud progress applied to this device.");
-        } else {
-          await push(local);
+      if (remote?.payload) {
+        const remoteTime = Date.parse(remote.updated_at || "") || 0;
+        const local = localPayload();
+        const localTime = Date.parse(local.updatedAt || "") || 0;
+        if (remoteTime > localTime) {
+          applyRemote(remote.payload, remoteTime);
+        } else if (localTime > remoteTime) {
+          pendingPush = true;
+          await pushPayload(local, currentUserId);
         }
-        return;
+      } else if (hasLocalData()) {
+        pendingPush = true;
+        await pushPayload(localPayload(), currentUserId);
       }
-
-      if (remoteTime > localTime) {
-        applyRemote(remotePayload);
-        localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
-        setStatus("Synced", "Updated from cloud just now.");
-      } else if (localTime > remoteTime) {
-        await push(local);
-      } else {
-        localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
+      if (sessionVersion !== currentSessionVersion || user?.id !== currentUserId) return;
+      succeeded = true;
+      if (!pendingPush && !deferredRemote) {
         setStatus("Synced", `Last synced ${new Date().toLocaleString()}`);
       }
     } catch (error) {
-      if (!navigator.onLine) setStatus("Offline", "Your progress is saved on this device and will sync when online.");
+      if (!navigator.onLine) setStatus("Offline", "Your progress is saved here and will sync when online.");
       else setStatus("Error", "Cloud sync failed.");
       showError(error?.message || "Could not sync with Supabase.");
     } finally {
       syncing = false;
+      if (succeeded && sessionVersion === currentSessionVersion && user?.id === currentUserId) {
+        initialSyncComplete = true;
+        if (pendingPush) schedulePush();
+      }
+      if (syncAgainRequested) {
+        syncAgainRequested = false;
+        setTimeout(() => { void syncNow({ quiet: true }); }, 0);
+      }
     }
   }
 
   function schedulePush() {
+    if (isApplyingRemote) return;
+    pendingPush = true;
     if (!user || !client) return;
-    setStatus("Pending", "Local changes will sync shortly.");
     clearTimeout(debounceId);
-    debounceId = setTimeout(async () => {
-      try {
-        setStatus("Syncing", "Uploading local changes…");
-        await push();
-      } catch (error) {
-        if (!navigator.onLine) setStatus("Offline", "Your progress is saved on this device and will sync when online.");
-        else setStatus("Error", "Cloud sync failed.");
-        showError(error?.message || "Could not sync with Supabase.");
-      }
+    if (!navigator.onLine) {
+      setStatus("Offline", "Local changes are saved and will sync when online.");
+      return;
+    }
+    if (!initialSyncComplete || syncing) {
+      setStatus("Pending", "Local changes are waiting for the current sync to finish.");
+      return;
+    }
+    setStatus("Pending", "Local changes will sync shortly.");
+    debounceId = setTimeout(() => {
+      if (!user || !navigator.onLine || !initialSyncComplete) return;
+      void syncNow({ quiet: true });
     }, 1500);
+  }
+
+  async function handleSession(session) {
+    const nextUser = session?.user || null;
+    const nextId = nextUser?.id || null;
+    if (nextId === activeUserId) {
+      user = nextUser;
+      renderAuth();
+      return;
+    }
+
+    user = nextUser;
+    activeUserId = nextId;
+    sessionVersion += 1;
+    initialSyncComplete = false;
+    clearTimeout(debounceId);
+    renderAuth();
+    showError();
+
+    if (!user) {
+      clearInterval(pollId);
+      pollId = null;
+      await removeRealtimeChannel();
+      deferredRemote = null;
+      pendingPush = false;
+      setStatus("Local only", "Signed out. Progress remains saved on this device.");
+      return;
+    }
+
+    setStatus("Syncing", "Checking saved cloud progress…");
+    const currentUserId = user.id;
+    await subscribeRealtime(currentUserId);
+    if (user?.id !== currentUserId) return;
+    startPolling();
+    await syncNow({ quiet: true });
   }
 
   form.addEventListener("submit", async (event) => {
@@ -176,27 +301,44 @@
     if (!client) return;
     showError();
     setStatus("Syncing", "Signing in…");
-    const { error } = await client.auth.signInWithPassword({
-      email: emailInput.value.trim(),
-      password: passwordInput.value
-    });
-    if (error) {
+    try {
+      const { error } = await client.auth.signInWithPassword({
+        email: emailInput.value.trim(),
+        password: passwordInput.value
+      });
+      if (error) throw error;
+    } catch (error) {
       setStatus("Error", "Sign in failed.");
-      showError(error.message);
+      showError(error?.message || "Could not sign in.");
     }
   });
 
   signOutBtn.addEventListener("click", async () => {
-    const { error } = await client.auth.signOut();
-    if (error) {
+    try {
+      const { error } = await client.auth.signOut();
+      if (error) throw error;
+    } catch (error) {
       setStatus("Error", "Sign out failed.");
-      showError(error.message);
+      showError(error?.message || "Could not sign out.");
     }
   });
-  syncNowBtn.addEventListener("click", syncNow);
+
+  syncNowBtn.addEventListener("click", () => { void syncNow(); });
   window.addEventListener("studyapp:save", schedulePush);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && user) syncNow(); });
-  window.addEventListener("online", () => { if (user) syncNow(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && user) void syncNow({ quiet: true });
+  });
+  window.addEventListener("focus", () => { if (user) void syncNow({ quiet: true }); });
+  window.addEventListener("pageshow", () => { if (user) void syncNow({ quiet: true }); });
+  window.addEventListener("online", () => {
+    if (user) {
+      if (pendingPush) schedulePush();
+      void syncNow({ quiet: true });
+    }
+  });
+  window.addEventListener("offline", () => {
+    if (user && pendingPush) setStatus("Offline", "Local changes are saved and will sync when online.");
+  });
 
   renderAuth();
   if (!configured() || !window.supabase?.createClient) {
@@ -204,30 +346,19 @@
     return;
   }
 
-  client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-  client.auth.onAuthStateChange((event, session) => {
-    user = session?.user || null;
-    renderAuth();
-    showError();
-    if (user) {
-      setStatus("Syncing", "Checking saved cloud progress…");
-      setTimeout(syncNow, 0);
-    } else {
-      setStatus("Local only", "Signed out. Progress remains saved on this device.");
-    }
-  });
-  client.auth.getSession().then(({ data, error }) => {
-    if (error) {
+  try {
+    client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    client.auth.onAuthStateChange((_event, session) => { void handleSession(session); });
+    client.auth.getSession().then(({ data, error }) => {
+      if (error) throw error;
+      return handleSession(data.session);
+    }).catch((error) => {
       setStatus("Error", "Could not restore your sign-in session.");
-      showError(error.message);
-      return;
-    }
-    user = data.session?.user || null;
-    renderAuth();
-    if (user) syncNow();
-    else setStatus("Local only", "Sign in to sync progress across devices.");
-  }).catch((error) => {
-    setStatus("Error", "Could not restore your sign-in session.");
-    showError(error?.message || "Supabase session restore failed.");
-  });
+      showError(error?.message || "Supabase session restore failed.");
+    });
+  } catch (error) {
+    client = null;
+    setStatus("Error", "Supabase could not start.");
+    showError(error?.message || "Could not initialize Supabase.");
+  }
 })();

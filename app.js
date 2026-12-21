@@ -155,7 +155,9 @@
 
       function saveState() {
         try {
+          state.updatedAt = new Date().toISOString();
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          window.dispatchEvent(new CustomEvent("studyapp:save", { detail: { updatedAt: state.updatedAt } }));
         } catch {}
       }
 
@@ -954,6 +956,46 @@ Run my end-of-day conclusion in two stages:
         renderConclusion();
         renderRoutine();
       }
+
+      // Small bridge used by the isolated cloud-sync script.
+      window.studyAppSync = {
+        getPayload() {
+          return {
+            selectedDate: state.selectedDate,
+            routineChecks: state.routineChecks,
+            dailyConclusion: state.dailyConclusion,
+            dailySessions: state.dailySessions,
+            routineBlocks: state.routineBlocks,
+            wakeTime: state.wakeTime,
+            sleepTime: state.sleepTime,
+            timerPreferences: {
+              preset: state.timer.preset,
+              workMin: state.timer.workMin,
+              breakMin: state.timer.breakMin,
+              course: state.timer.course
+            },
+            updatedAt: state.updatedAt || new Date(0).toISOString()
+          };
+        },
+        applyPayload(payload) {
+          const next = payload && typeof payload === "object" ? payload : {};
+          const active = state.timer;
+          state.selectedDate = next.selectedDate || state.selectedDate;
+          state.routineChecks = next.routineChecks && typeof next.routineChecks === "object" ? next.routineChecks : {};
+          state.dailyConclusion = next.dailyConclusion && typeof next.dailyConclusion === "object" ? next.dailyConclusion : {};
+          state.dailySessions = next.dailySessions && typeof next.dailySessions === "object" ? next.dailySessions : {};
+          state.routineBlocks = Array.isArray(next.routineBlocks) && next.routineBlocks.length ? next.routineBlocks : state.routineBlocks;
+          state.wakeTime = next.wakeTime || state.wakeTime;
+          state.sleepTime = next.sleepTime || state.sleepTime;
+          if (next.timerPreferences && typeof next.timerPreferences === "object") {
+            state.timer = { ...active, ...next.timerPreferences };
+          }
+          state.updatedAt = next.updatedAt || new Date().toISOString();
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+          renderAll(false);
+          if (state.timer.running) scheduleExactTimeout();
+        }
+      };
 
       setActiveTab(state.activeTab);
       renderAll(true);

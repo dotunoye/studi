@@ -332,6 +332,25 @@
           <input id="importInput" type="file" accept=".json,application/json" style="display:none;" />
         </label>
       </div>
+      <div class="sync-panel" aria-labelledby="syncTitle">
+        <div class="sync-heading">
+          <h4 id="syncTitle">Cloud Sync</h4>
+          <span class="sync-status" id="syncStatus" role="status">Local only</span>
+        </div>
+        <p class="sync-meta" id="syncMeta">Progress stays on this device until Supabase is configured.</p>
+        <form id="syncAuthForm" class="sync-auth-form">
+          <label class="field-label" for="syncEmail">Email</label>
+          <input class="input" id="syncEmail" type="email" autocomplete="email" required />
+          <label class="field-label" for="syncPassword">Password</label>
+          <input class="input" id="syncPassword" type="password" autocomplete="current-password" required />
+          <div class="sync-actions">
+            <button class="btn btn-primary btn-sm" id="syncSignInBtn" type="submit">Sign in</button>
+            <button class="btn btn-sm" id="syncSignOutBtn" type="button" hidden>Sign out</button>
+            <button class="btn btn-sm" id="syncNowBtn" type="button" hidden>Sync now</button>
+          </div>
+        </form>
+        <p class="sync-error" id="syncError" aria-live="polite" hidden></p>
+      </div>
     </div>
   </div>
 
@@ -412,6 +431,8 @@
   <!-- Toast -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="app.js" defer></script>
+  <script src="supabase-sync.js" defer></script>
 </body>
 </html>

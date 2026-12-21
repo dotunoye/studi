@@ -1102,6 +1102,51 @@
       border-top: 1px solid var(--border);
     }
 
+    .sync-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 13px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+    }
+
+    .sync-heading, .sync-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .sync-heading h4 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .sync-status {
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+
+    .sync-meta, .sync-error {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+
+    .sync-auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sync-error { color: var(--danger); }
+
     .toast {
       position: fixed;
       bottom: 20px;

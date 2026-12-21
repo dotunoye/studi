@@ -1,0 +1,5 @@
+supabase-setup.sql
+.git/
+.agents/
+.codex/
+README*
